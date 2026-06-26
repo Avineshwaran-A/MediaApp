@@ -2,8 +2,9 @@ package handlers
 
 import (
 	"context"
+	"log"
 	"net/http"
-	"time"
+	"strconv"
 
 	"cloud.google.com/go/firestore"
 	"github.com/avinesh/mediaapp-backend/config"
@@ -23,18 +24,18 @@ import (
 //   On scroll to bottom, it appends ?cursor=<last post timestamp> for the next page.
 func GetFeed(c *gin.Context) {
 	ctx := context.Background()
-	const pageSize = 20
+	const pageSize = 10
 
 	postsRef := config.FirestoreClient.Collection("posts").
 		OrderBy("timestamp", firestore.Desc).
 		Limit(pageSize)
 
-	// Apply cursor for pagination if provided
+	// Apply cursor for pagination if provided (Unix timestamp integer)
 	cursorStr := c.Query("cursor")
 	if cursorStr != "" {
-		cursorTime, err := time.Parse(time.RFC3339, cursorStr)
+		cursorVal, err := strconv.ParseInt(cursorStr, 10, 64)
 		if err == nil {
-			postsRef = postsRef.StartAfter(cursorTime)
+			postsRef = postsRef.StartAfter(cursorVal)
 		}
 	}
 
@@ -48,7 +49,8 @@ func GetFeed(c *gin.Context) {
 			break
 		}
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch feed"})
+			log.Printf("GetFeed iter.Next error: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch feed: " + err.Error()})
 			return
 		}
 

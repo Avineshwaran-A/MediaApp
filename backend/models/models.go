@@ -20,7 +20,9 @@ type Post struct {
 	AuthorAvatar   string    `json:"author_avatar" firestore:"author_avatar"`
 	TextCaption    string    `json:"text_caption" firestore:"text_caption"`
 	ImageURL       string    `json:"image_url" firestore:"image_url"`
-	Timestamp      time.Time `json:"timestamp" firestore:"timestamp"`
+	MediaURL       string    `json:"media_url" firestore:"media_url"`
+	MediaType      string    `json:"media_type" firestore:"media_type"`
+	Timestamp      int64     `json:"timestamp" firestore:"timestamp"`
 	Tags           []string  `json:"tags" firestore:"tags"`
 	LikesCount     int       `json:"likes_count" firestore:"likes_count"`
 }
@@ -36,11 +38,14 @@ type Comment struct {
 }
 
 // CreatePostRequest is the JSON body accepted by POST /api/posts.
-// The image is uploaded directly to Firebase Storage by the React frontend;
+// The image is uploaded directly to Firebase Storage or Cloudinary by the React frontend;
 // only the resulting public URL is sent to the Go backend.
 type CreatePostRequest struct {
 	TextCaption string   `json:"text_caption" binding:"required"`
 	ImageURL    string   `json:"image_url"`
+	MediaURL    string   `json:"media_url"`
+	SecureURL   string   `json:"secure_url"`
+	MediaType   string   `json:"media_type"`
 	Tags        []string `json:"tags"`
 }
 

@@ -17,7 +17,12 @@
     min-height: 100vh;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     @apply font-display;
   }
 
@@ -25,12 +30,15 @@
   ::-webkit-scrollbar {
     width: 6px;
   }
+
   ::-webkit-scrollbar-track {
     @apply bg-surface;
   }
+
   ::-webkit-scrollbar-thumb {
     @apply bg-surface-border rounded-full;
   }
+
   ::-webkit-scrollbar-thumb:hover {
     @apply bg-brand-600;
   }
@@ -39,30 +47,19 @@
 /* ─── Component Utilities ──────────────────────────────────────────────── */
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5
-           bg-gradient-brand text-white font-semibold rounded-xl
-           shadow-glow-brand transition-all duration-200
-           hover:opacity-90 hover:scale-[1.02] active:scale-[0.98]
-           disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100;
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-brand text-white font-semibold rounded-xl shadow-glow-brand transition-all duration-200 hover:opacity-90 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2
-           text-gray-400 font-medium rounded-xl border border-surface-border
-           transition-all duration-200 hover:bg-surface-hover hover:text-white
-           active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-gray-400 font-medium rounded-xl border border-surface-border transition-all duration-200 hover:bg-surface-hover hover:text-white active:scale-[0.98];
   }
 
   .card {
-    @apply bg-surface-card border border-surface-border rounded-2xl
-           shadow-card transition-all duration-200;
+    @apply bg-surface-card border border-surface-border rounded-2xl shadow-card transition-all duration-200;
   }
 
   .input {
-    @apply w-full px-4 py-3 bg-surface-hover border border-surface-border
-           rounded-xl text-white placeholder-gray-500 font-sans text-sm
-           focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20
-           transition-all duration-200;
+    @apply w-full px-4 py-3 bg-surface-hover border border-surface-border rounded-xl text-white placeholder-gray-500 font-sans text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all duration-200;
   }
 
   .badge {
@@ -74,20 +71,23 @@
 @layer utilities {
   .skeleton {
     @apply bg-surface-hover rounded-lg animate-pulse-slow;
-    background: linear-gradient(
-      90deg,
-      #1d1d28 25%,
-      #252535 50%,
-      #1d1d28 75%
-    );
+    background: linear-gradient(90deg,
+        #1d1d28 25%,
+        #252535 50%,
+        #1d1d28 75%);
     background-size: 200% 100%;
     animation: shimmer 1.8s infinite;
   }
 }
 
 @keyframes shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* ─── Modal overlay ────────────────────────────────────────────────────── */

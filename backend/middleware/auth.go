@@ -18,6 +18,12 @@ import (
 //   via c.Get("uid") and c.Get("email").
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// If token was already verified (e.g. by RateLimiter middleware), skip verification.
+		if uid := c.GetString("uid"); uid != "" {
+			c.Next()
+			return
+		}
+
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Authorization header is required"})

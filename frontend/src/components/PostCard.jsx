@@ -16,6 +16,17 @@ function timeAgo(timestamp) {
   return `${Math.floor(seconds / 86400)}d ago`
 }
 
+// Helper to inject Cloudinary optimization parameters
+function optimizeCloudinaryUrl(url) {
+  if (!url || !url.includes('res.cloudinary.com')) return url
+  // Split URL at '/upload/' to insert transforms
+  const parts = url.split('/upload/')
+  if (parts.length === 2) {
+    return `${parts[0]}/upload/q_auto,f_auto/${parts[1]}`
+  }
+  return url
+}
+
 export default function PostCard({ post, onLike, onDelete }) {
   const { currentUser } = useAuth()
   const [commentsOpen, setCommentsOpen] = useState(false)
@@ -43,7 +54,7 @@ export default function PostCard({ post, onLike, onDelete }) {
       await axiosClient.delete(`/api/posts/${post.post_id}`)
       onDelete(post.post_id)
     } catch (err) {
-      alert(err.message)
+      alert('Failed to delete post: ' + err.message)
       setDeleting(false)
     }
   }
@@ -96,19 +107,30 @@ export default function PostCard({ post, onLike, onDelete }) {
         </div>
       )}
 
-      {/* ── Image ───────────────────────────────────────────────────────── */}
-      {post.image_url && (
-        <div className="relative overflow-hidden mx-0">
-          {!imageLoaded && <div className="skeleton w-full h-64" />}
-          <img
-            src={post.image_url}
-            alt="Post"
-            className={`w-full object-cover max-h-[500px] transition-opacity duration-300 ${
-              imageLoaded ? 'opacity-100' : 'opacity-0 absolute inset-0'
-            }`}
-            onLoad={() => setImageLoaded(true)}
-            loading="lazy"
-          />
+      {/* ── Media (Image or Video) ───────────────────────────────────────── */}
+      {(post.media_url || post.image_url) && (
+        <div className="relative overflow-hidden mx-0 bg-black/20 flex items-center justify-center">
+          {post.media_type === 'video' ? (
+            <video
+              src={post.media_url || post.image_url}
+              preload="metadata"
+              controls
+              className="w-full max-h-[500px] object-contain bg-black"
+            />
+          ) : (
+            <>
+              {!imageLoaded && <div className="skeleton w-full h-64" />}
+              <img
+                src={optimizeCloudinaryUrl(post.media_url || post.image_url)}
+                alt="Post media"
+                className={`w-full object-cover max-h-[500px] transition-opacity duration-300 ${
+                  imageLoaded ? 'opacity-100' : 'opacity-0 absolute inset-0'
+                }`}
+                onLoad={() => setImageLoaded(true)}
+                loading="lazy"
+              />
+            </>
+          )}
         </div>
       )}
 

@@ -46,6 +46,7 @@ func main() {
 
 	// ─── Routes ───────────────────────────────────────────────────────────────
 	api := r.Group("/api")
+	api.Use(middleware.RateLimiter())
 	{
 		// PUBLIC — no authentication required
 		// GET /api/feed — React's useFeed hook polls this for the post list
@@ -70,6 +71,9 @@ func main() {
 			// User profile sync — called by React after Firebase Auth login
 			protected.GET("/users/me", handlers.GetMe)
 			protected.POST("/users/me", handlers.UpsertUser)
+
+			// Cloudinary signed upload signature endpoint
+			protected.GET("/cloudinary/signature", handlers.GetCloudinarySignature)
 		}
 	}
 

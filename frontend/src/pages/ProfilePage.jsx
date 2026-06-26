@@ -48,7 +48,12 @@ export default function ProfilePage() {
     setPosts((prev) =>
       prev.map((p) => p.post_id === postId ? { ...p, likes_count: p.likes_count + 1 } : p)
     )
-    axiosClient.post(`/api/posts/${postId}/like`).catch(() => {})
+    axiosClient.post(`/api/posts/${postId}/like`).catch((err) => {
+      setPosts((prev) =>
+        prev.map((p) => p.post_id === postId ? { ...p, likes_count: Math.max(0, p.likes_count - 1) } : p)
+      )
+      alert(err.message || 'Failed to like post')
+    })
   }
 
   const handleDelete = (postId) => {

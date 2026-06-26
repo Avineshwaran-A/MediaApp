@@ -10,25 +10,30 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useRef } from 'react'
-import { useUpload } from '../hooks/useUpload'
+import axios from 'axios'
 import axiosClient from '../api/axiosClient'
 
 export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
   const [caption, setCaption] = useState('')
   const [tags, setTags] = useState('')
-  const [imageFile, setImageFile] = useState(null)
-  const [imagePreview, setImagePreview] = useState(null)
+  const [mediaFile, setMediaFile] = useState(null)
+  const [mediaPreview, setMediaPreview] = useState(null)
+  const [mediaType, setMediaType] = useState('') // 'image' or 'video'
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
+  const [progress, setProgress] = useState(0)
+  const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
-  const { uploadFile, progress, uploading } = useUpload()
 
   const resetForm = () => {
     setCaption('')
     setTags('')
-    setImageFile(null)
-    setImagePreview(null)
+    setMediaFile(null)
+    setMediaPreview(null)
+    setMediaType('')
     setError(null)
+    setProgress(0)
+    setUploading(false)
   }
 
   const handleClose = () => {
@@ -38,60 +43,122 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
     }
   }
 
-  const handleImageChange = (e) => {
+  const handleFileChange = (e) => {
     const file = e.target.files[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setError('Please select an image file.')
+
+    const isImage = file.type.startsWith('image/')
+    const isVideo = file.type.startsWith('video/') || file.name.endsWith('.mp4')
+
+    if (!isImage && !isVideo) {
+      setError('Please select a valid image (JPEG, PNG, WebP) or video (MP4) file.')
       return
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('Image must be under 10 MB.')
-      return
+
+    if (isImage) {
+      setError(null)
+      setMediaFile(file)
+      setMediaType('image')
+      const reader = new FileReader()
+      reader.onload = (ev) => setMediaPreview(ev.target.result)
+      reader.readAsDataURL(file)
+    } else if (isVideo) {
+      if (file.size > 50 * 1024 * 1024) {
+        setError('Video must be under 50 MB.')
+        return
+      }
+      setError(null)
+      setMediaFile(file)
+      setMediaType('video')
+      const objectUrl = URL.createObjectURL(file)
+      setMediaPreview(objectUrl)
     }
-    setError(null)
-    setImageFile(file)
-    // Show local preview immediately
-    const reader = new FileReader()
-    reader.onload = (ev) => setImagePreview(ev.target.result)
-    reader.readAsDataURL(file)
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!caption.trim() && !imageFile) {
-      setError('Please add a caption or image.')
+    if (!caption.trim() && !mediaFile) {
+      setError('Please add a caption or media file.')
       return
     }
     setSubmitting(true)
     setError(null)
 
     try {
-      let imageUrl = ''
+      let uploadUrl = ''
+      let mediaTypeDetected = mediaType
 
-      // Step 1: Upload image to Firebase Storage if one is selected
-      if (imageFile) {
-        imageUrl = await uploadFile(imageFile)
+      if (mediaFile) {
+        setUploading(true)
+        setProgress(0)
+
+        // Step 1: Request upload signature from Go backend
+        console.log('Requesting secure Cloudinary upload signature from backend...')
+        const sigRes = await axiosClient.get('/api/cloudinary/signature')
+        const { signature, timestamp, api_key, cloud_name } = sigRes.data
+
+        // Step 2: Upload media directly to Cloudinary
+        console.log('Uploading media directly to Cloudinary...')
+        const formData = new FormData()
+        formData.append('file', mediaFile)
+        formData.append('signature', signature)
+        formData.append('timestamp', timestamp)
+        formData.append('api_key', api_key)
+
+        const uploadRes = await axios.post(
+          `https://api.cloudinary.com/v1_1/${cloud_name}/auto/upload`,
+          formData,
+          {
+            headers: {
+              'Content-Type': 'multipart/form-data',
+            },
+            onUploadProgress: (progressEvent) => {
+              if (progressEvent.total) {
+                const percentCompleted = Math.round(
+                  (progressEvent.loaded * 100) / progressEvent.total
+                )
+                setProgress(percentCompleted)
+              }
+            },
+          }
+        )
+
+        uploadUrl = uploadRes.data.secure_url
+        if (uploadRes.data.resource_type) {
+          mediaTypeDetected = uploadRes.data.resource_type
+        }
+        setUploading(false)
+        console.log('Cloudinary upload succeeded. Media URL:', uploadUrl)
       }
 
-      // Step 2: Parse tags from comma-separated input
+      // Step 3: Parse tags
       const tagList = tags
         .split(',')
         .map((t) => t.trim().replace(/^#/, ''))
         .filter(Boolean)
 
-      // Step 3: POST { text_caption, image_url, tags } to Go backend
-      const res = await axiosClient.post('/api/posts', {
+      // Step 4: POST metadata to Go backend
+      console.log('Synchronizing post metadata with Go backend...', {
         text_caption: caption.trim(),
-        image_url:    imageUrl,
+        secure_url:   uploadUrl,
+        media_type:   mediaTypeDetected,
         tags:         tagList,
       })
+      const res = await axiosClient.post('/api/posts', {
+        text_caption: caption.trim(),
+        secure_url:   uploadUrl,
+        media_type:   mediaTypeDetected,
+        tags:         tagList,
+      })
+      console.log('Go backend post creation response:', res.data)
 
-      // Step 4: Build a local post object to prepend to the feed immediately
+      // Step 5: Prepend new post locally
       const newPost = {
         post_id:         res.data.post_id,
         text_caption:    caption.trim(),
-        image_url:       imageUrl,
+        media_url:       uploadUrl,
+        media_type:      mediaTypeDetected,
+        image_url:       mediaTypeDetected === 'image' ? uploadUrl : '',
         tags:            tagList,
         likes_count:     0,
         timestamp:       new Date().toISOString(),
@@ -100,8 +167,10 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
       resetForm()
       onClose()
     } catch (err) {
+      console.error('Error in post creation pipeline:', err)
       setError(err.message)
     } finally {
+      setUploading(false)
       setSubmitting(false)
     }
   }
@@ -147,25 +216,29 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
             />
           </div>
 
-          {/* Image upload */}
+          {/* Media upload */}
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1.5">
-              Image <span className="text-gray-500 font-normal">(optional)</span>
+              Media <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <input
               ref={fileInputRef}
               type="file"
-              id="post-image-input"
-              accept="image/*"
-              onChange={handleImageChange}
+              id="post-media-input"
+              accept="image/jpeg,image/png,image/webp,video/mp4"
+              onChange={handleFileChange}
               className="hidden"
             />
-            {imagePreview ? (
-              <div className="relative rounded-xl overflow-hidden">
-                <img src={imagePreview} alt="Preview" className="w-full max-h-64 object-cover" />
+            {mediaPreview ? (
+              <div className="relative rounded-xl overflow-hidden bg-black flex items-center justify-center max-h-64">
+                {mediaType === 'video' ? (
+                  <video src={mediaPreview} controls className="w-full max-h-64 object-contain" />
+                ) : (
+                  <img src={mediaPreview} alt="Preview" className="w-full max-h-64 object-contain" />
+                )}
                 <button
                   type="button"
-                  onClick={() => { setImageFile(null); setImagePreview(null) }}
+                  onClick={() => { setMediaFile(null); setMediaPreview(null); setMediaType('') }}
                   className="absolute top-2 right-2 p-1.5 bg-black/60 rounded-full
                              text-white hover:bg-black/80 transition-colors"
                 >
@@ -186,8 +259,8 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
                   <path strokeLinecap="round" strokeLinejoin="round"
                     d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
                 </svg>
-                <span className="text-sm">Click to upload image</span>
-                <span className="text-xs">PNG, JPG, GIF up to 10MB</span>
+                <span className="text-sm">Click to upload image or video</span>
+                <span className="text-xs">JPEG, PNG, WEBP up to 10MB or MP4 up to 15MB</span>
               </button>
             )}
           </div>
@@ -196,7 +269,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
           {uploading && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-gray-400">
-                <span>Uploading to Firebase Storage…</span>
+                <span>Uploading to Cloudinary…</span>
                 <span>{progress}%</span>
               </div>
               <div className="w-full h-1.5 bg-surface-hover rounded-full overflow-hidden">

@@ -22,7 +22,7 @@ export function useFeed() {
       const res = await axiosClient.get('/api/feed')
       const fetchedPosts = res.data.posts || []
       setPosts(fetchedPosts)
-      setHasMore(fetchedPosts.length === 20)
+      setHasMore(fetchedPosts.length === 10)
       if (fetchedPosts.length > 0) {
         setCursor(fetchedPosts[fetchedPosts.length - 1].timestamp)
       }
@@ -41,7 +41,7 @@ export function useFeed() {
       const res = await axiosClient.get(`/api/feed?cursor=${encodeURIComponent(cursor)}`)
       const newPosts = res.data.posts || []
       setPosts((prev) => [...prev, ...newPosts])
-      setHasMore(newPosts.length === 20)
+      setHasMore(newPosts.length === 10)
       if (newPosts.length > 0) {
         setCursor(newPosts[newPosts.length - 1].timestamp)
       }
@@ -61,13 +61,14 @@ export function useFeed() {
     )
     try {
       await axiosClient.post(`/api/posts/${postId}/like`)
-    } catch {
+    } catch (err) {
       // Revert optimistic update on failure
       setPosts((prev) =>
         prev.map((p) =>
           p.post_id === postId ? { ...p, likes_count: Math.max(0, p.likes_count - 1) } : p
         )
       )
+      alert(err.message || 'Failed to like post')
     }
   }, [])
 

@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"time"
 
 	"github.com/avinesh/mediaapp-backend/config"
 	"github.com/avinesh/mediaapp-backend/models"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"cloud.google.com/go/firestore"
 )
 
@@ -30,6 +32,7 @@ func CreatePost(c *gin.Context) {
 
 	var req models.CreatePostRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf("CreatePost ShouldBindJSON error: %v", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -46,26 +49,49 @@ func CreatePost(c *gin.Context) {
 		}
 	}
 
+	mediaURL := req.MediaURL
+	if mediaURL == "" && req.SecureURL != "" {
+		mediaURL = req.SecureURL
+	}
+	mediaType := req.MediaType
+	imageURL := req.ImageURL
+
+	// Handle backward compatibility mapping
+	if mediaURL == "" && imageURL != "" {
+		mediaURL = imageURL
+	}
+	if mediaType == "" && mediaURL != "" {
+		mediaType = "image"
+	}
+	if imageURL == "" && mediaType == "image" {
+		imageURL = mediaURL
+	}
+
+	postID := uuid.New().String()
 	post := map[string]interface{}{
+		"post_id":         postID,
 		"author_id":       uid,
 		"author_username": username,
 		"author_avatar":   picture,
 		"text_caption":    req.TextCaption,
-		"image_url":       req.ImageURL,
+		"image_url":       imageURL,
+		"media_url":       mediaURL,
+		"media_type":      mediaType,
 		"tags":            req.Tags,
 		"likes_count":     0,
-		"timestamp":       time.Now().UTC(),
+		"timestamp":       time.Now().Unix(),
 	}
 
-	// Store in Firestore — Firestore auto-generates the document ID
-	docRef, _, err := config.FirestoreClient.Collection("posts").Add(ctx, post)
+	// Store in Firestore — using the generated UUID as the document ID
+	_, err = config.FirestoreClient.Collection("posts").Doc(postID).Set(ctx, post)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create post"})
+		log.Printf("CreatePost Firestore Set error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create post: " + err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"post_id": docRef.ID,
+		"post_id": postID,
 		"message": "Post created successfully",
 	})
 }
