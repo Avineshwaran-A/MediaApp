@@ -5,23 +5,27 @@ import (
 	"log"
 	"os"
 
+	"cloud.google.com/go/firestore"
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/auth"
-	"cloud.google.com/go/firestore"
 	"google.golang.org/api/option"
 )
 
-// FirebaseApp holds the initialized Firebase application and its clients.
-// These are package-level singletons — InitFirebase() must be called once at startup.
+// Package-level singletons.
+// FirestoreClient may be nil if Firestore initialisation fails — user-profile
+// handlers gracefully fall back in that case.
 var (
 	FirebaseApp     *firebase.App
-	FirestoreClient *firestore.Client
 	AuthClient      *auth.Client
+	FirestoreClient *firestore.Client // used only for user-profile reads/writes
 )
 
-// InitFirebase reads the service account key path from the FIREBASE_SERVICE_ACCOUNT_PATH
-// environment variable, initialises the Firebase Admin SDK, and creates shared
-// Firestore and Auth clients for use across all handlers.
+// InitFirebase initialises the Firebase Admin SDK, creates a shared Auth
+// client (required — for Bearer-token verification), and optionally creates a
+// Firestore client (used only to persist user profile documents).
+//
+// Firebase Auth is the ONLY hard dependency here.
+// All post/comment/like data lives in the local SQLite database.
 func InitFirebase() {
 	ctx := context.Background()
 
@@ -37,19 +41,22 @@ func InitFirebase() {
 	}
 	FirebaseApp = app
 
-	// Firestore client — used in every handler to read/write documents
-	fsClient, err := app.Firestore(ctx)
-	if err != nil {
-		log.Fatalf("Failed to initialize Firestore client: %v", err)
-	}
-	FirestoreClient = fsClient
-
-	// Auth client — used in the auth middleware to verify Firebase ID tokens
+	// Auth client — required for middleware/auth.go token verification
 	authClient, err := app.Auth(ctx)
 	if err != nil {
 		log.Fatalf("Failed to initialize Firebase Auth client: %v", err)
 	}
 	AuthClient = authClient
 
-	log.Println("✅ Firebase initialized successfully")
+	// Firestore client — optional, used only for user profile sync
+	fsClient, err := app.Firestore(ctx)
+	if err != nil {
+		log.Printf("⚠️  Firestore client unavailable (user profile sync disabled): %v", err)
+		FirestoreClient = nil
+	} else {
+		FirestoreClient = fsClient
+		log.Println("✅ Firestore client initialized (user profiles)")
+	}
+
+	log.Println("✅ Firebase Auth initialized successfully")
 }

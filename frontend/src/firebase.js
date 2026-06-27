@@ -1,11 +1,12 @@
 // firebase.js
-// Initializes the Firebase client-side SDK.
+// Initializes the Firebase client-side SDK for Authentication only.
 // Uses environment variables (VITE_ prefix) so Vite bundles them safely.
 //
 // Go backend connection:
 //   - auth  → React calls auth.currentUser.getIdToken() to get Bearer token
 //             sent to every Go API request via the Axios interceptor.
-//   - storage → React uploads images directly here; the URL goes to Go's POST /api/posts.
+//
+// Media uploads go directly to Cloudinary (not Firebase Storage).
 
 import { initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'

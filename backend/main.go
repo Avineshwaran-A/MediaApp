@@ -18,15 +18,30 @@ func main() {
 		log.Println("⚠️  No .env file found — relying on system environment variables")
 	}
 
-	// Initialize Firebase Admin SDK (Firestore + Auth clients)
+	// Initialize Firebase Admin SDK (Auth client only — for token verification)
 	// This must happen before any handler is invoked.
 	config.InitFirebase()
 
+	// Initialize the local SQLite database via GORM.
+	// Creates social_media.db and auto-migrates Post, Comment, Like tables.
+	config.InitDB()
+
+	// Set Gin mode from environment (default: release for security)
+	// In development: export GIN_MODE=debug
+	if os.Getenv("GIN_MODE") == "" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
 	// Create the Gin router
-	// Use gin.New() + Logger/Recovery for production-style logging control
 	r := gin.New()
 	r.Use(gin.Logger())
 	r.Use(gin.Recovery())
+
+	// Restrict trusted proxies to loopback only — prevents IP spoofing via X-Forwarded-For.
+	// In production behind a known reverse proxy (nginx/Cloudflare), list its IP instead.
+	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
+		log.Printf("⚠️  SetTrustedProxies error: %v", err)
+	}
 
 	// ─── CORS Configuration ───────────────────────────────────────────────────
 	// Allows the React frontend (http://localhost:5173 in dev) to call this API.

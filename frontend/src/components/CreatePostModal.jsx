@@ -86,6 +86,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
 
     try {
       let uploadUrl = ''
+      let publicId = ''
       let mediaTypeDetected = mediaType
 
       if (mediaFile) {
@@ -93,12 +94,10 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
         setProgress(0)
 
         // Step 1: Request upload signature from Go backend
-        console.log('Requesting secure Cloudinary upload signature from backend...')
         const sigRes = await axiosClient.get('/api/cloudinary/signature')
         const { signature, timestamp, api_key, cloud_name } = sigRes.data
 
         // Step 2: Upload media directly to Cloudinary
-        console.log('Uploading media directly to Cloudinary...')
         const formData = new FormData()
         formData.append('file', mediaFile)
         formData.append('signature', signature)
@@ -124,11 +123,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
         )
 
         uploadUrl = uploadRes.data.secure_url
+        publicId = uploadRes.data.public_id || ''
         if (uploadRes.data.resource_type) {
           mediaTypeDetected = uploadRes.data.resource_type
         }
         setUploading(false)
-        console.log('Cloudinary upload succeeded. Media URL:', uploadUrl)
       }
 
       // Step 3: Parse tags
@@ -138,30 +137,29 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }) {
         .filter(Boolean)
 
       // Step 4: POST metadata to Go backend
-      console.log('Synchronizing post metadata with Go backend...', {
-        text_caption: caption.trim(),
-        secure_url:   uploadUrl,
-        media_type:   mediaTypeDetected,
-        tags:         tagList,
-      })
       const res = await axiosClient.post('/api/posts', {
-        text_caption: caption.trim(),
-        secure_url:   uploadUrl,
-        media_type:   mediaTypeDetected,
-        tags:         tagList,
+        text_caption:          caption.trim(),
+        secure_url:            uploadUrl,
+        cloudinary_url:        uploadUrl,
+        cloudinary_public_id:  publicId,
+        public_id:             publicId,
+        media_type:            mediaTypeDetected,
+        tags:                  tagList,
       })
-      console.log('Go backend post creation response:', res.data)
-
       // Step 5: Prepend new post locally
       const newPost = {
-        post_id:         res.data.post_id,
+        post_id:         res.data.post_id || String(res.data.id),
+        id:              res.data.id,
         text_caption:    caption.trim(),
+        caption:         caption.trim(),
+        cloudinary_url:  uploadUrl,
         media_url:       uploadUrl,
         media_type:      mediaTypeDetected,
         image_url:       mediaTypeDetected === 'image' ? uploadUrl : '',
         tags:            tagList,
         likes_count:     0,
-        timestamp:       new Date().toISOString(),
+        timestamp:       Math.floor(Date.now() / 1000),
+        created_at:      new Date().toISOString(),
       }
       onPostCreated(newPost)
       resetForm()

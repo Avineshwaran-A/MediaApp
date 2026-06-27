@@ -10,6 +10,8 @@ export default function CommentSection({ postId, visible }) {
   const [loading, setLoading] = useState(false)
   const [newComment, setNewComment] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // Inline error — no blocking alert() dialogs
+  const [submitError, setSubmitError] = useState(null)
 
   useEffect(() => {
     if (!visible) return
@@ -32,21 +34,23 @@ export default function CommentSection({ postId, visible }) {
     e.preventDefault()
     if (!newComment.trim() || submitting) return
     setSubmitting(true)
+    setSubmitError(null)
     try {
       // POST /api/posts/:id/comments — protected, requires Bearer token
       const res = await axiosClient.post(`/api/posts/${postId}/comments`, {
         text_content: newComment.trim(),
       })
       const optimisticComment = {
-        comment_id: res.data.comment_id,
+        comment_id: res.data.comment_id || String(res.data.id),
         author_name: currentUser?.displayName || 'You',
-        text_content: newComment.trim(),
+        // Handle both field name variants from the backend
+        text_content: res.data.text_content || res.data.text || newComment.trim(),
         timestamp: new Date().toISOString(),
       }
       setComments((prev) => [...prev, optimisticComment])
       setNewComment('')
     } catch (err) {
-      alert(err.message)
+      setSubmitError(err.message || 'Failed to post comment. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -70,7 +74,7 @@ export default function CommentSection({ postId, visible }) {
       ) : (
         <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
           {comments.map((comment) => (
-            <div key={comment.comment_id} className="flex gap-2.5">
+            <div key={comment.comment_id || comment.id} className="flex gap-2.5">
               <div className="w-7 h-7 rounded-full bg-brand-700 flex items-center justify-center
                               text-xs font-bold text-white flex-shrink-0 uppercase">
                 {(comment.author_name?.[0] || '?')}
@@ -79,11 +83,18 @@ export default function CommentSection({ postId, visible }) {
                 <span className="text-xs font-semibold text-brand-400 mr-1.5">
                   {comment.author_name || 'User'}
                 </span>
-                <span className="text-sm text-gray-300">{comment.text_content}</span>
+                <span className="text-sm text-gray-300">
+                  {comment.text_content || comment.text}
+                </span>
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {/* Inline error message — replaces disruptive alert() */}
+      {submitError && (
+        <p className="text-xs text-red-400 px-1">{submitError}</p>
       )}
 
       {/* Comment input */}

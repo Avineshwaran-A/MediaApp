@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext'
 
 export default function FeedPage() {
   const { currentUser } = useAuth()
-  const { posts, loading, loadingMore, error, hasMore, fetchMore, likePost, prependPost, removePost } = useFeed()
+  const { posts, loading, loadingMore, error, hasMore, fetchMore, prependPost, removePost } = useFeed()
   const [modalOpen, setModalOpen] = useState(false)
   const loaderRef = useRef(null)
 
@@ -93,9 +93,8 @@ export default function FeedPage() {
           <div className="space-y-4">
             {posts.map((post) => (
               <PostCard
-                key={post.post_id}
+                key={post.post_id || post.id}
                 post={post}
-                onLike={likePost}
                 onDelete={removePost}
               />
             ))}

@@ -1,6 +1,6 @@
 // useFeed.js
 // Custom hook that fetches posts from the Go backend GET /api/feed
-// and provides infinite-scroll pagination + optimistic like updates.
+// and provides infinite-scroll pagination.
 
 import { useState, useEffect, useCallback } from 'react'
 import axiosClient from '../api/axiosClient'
@@ -52,34 +52,19 @@ export function useFeed() {
     }
   }, [cursor, hasMore, loadingMore])
 
-  // Optimistic like — update local count instantly, then call Go API
-  const likePost = useCallback(async (postId) => {
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.post_id === postId ? { ...p, likes_count: p.likes_count + 1 } : p
-      )
-    )
-    try {
-      await axiosClient.post(`/api/posts/${postId}/like`)
-    } catch (err) {
-      // Revert optimistic update on failure
-      setPosts((prev) =>
-        prev.map((p) =>
-          p.post_id === postId ? { ...p, likes_count: Math.max(0, p.likes_count - 1) } : p
-        )
-      )
-      alert(err.message || 'Failed to like post')
-    }
-  }, [])
-
   // Prepend a newly created post to the feed without a refetch
   const prependPost = useCallback((post) => {
     setPosts((prev) => [post, ...prev])
   }, [])
 
-  // Remove a deleted post from the feed
+  // Remove a deleted post from the feed by either id or post_id
   const removePost = useCallback((postId) => {
-    setPosts((prev) => prev.filter((p) => p.post_id !== postId))
+    setPosts((prev) =>
+      prev.filter((p) => {
+        const pid = p.post_id || String(p.id)
+        return pid !== String(postId)
+      })
+    )
   }, [])
 
   useEffect(() => {
@@ -93,7 +78,6 @@ export function useFeed() {
     error,
     hasMore,
     fetchMore,
-    likePost,
     prependPost,
     removePost,
     refetch: fetchFeed,
